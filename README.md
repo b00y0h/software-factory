@@ -417,6 +417,28 @@ merge mode:
 ADR runs never auto-merge. It works with GitHub (`gh`), GitLab (`glab`, including
 self-hosted), and repos with no remote.
 
+## When agents can't save their files
+
+Agents save their work (reviews, decisions, triage, CI notes) in `~/.factory/<repo>/`, outside
+the checkout they work in. Claude Code asks before writing outside a session's folders, and an
+agent running in the background can't always show that prompt, so the save can be refused even
+though the review is done.
+
+The factory doesn't lose the work: every agent ends its reply with its file's full text, and
+when the file is missing the orchestrator saves it from that reply (marked `Saved-by:
+orchestrator`), so a round never stalls on a refused save. When this happens, `/factory` tells
+you once per session.
+
+To stop the refusals, allow edits in the factory's folder yourself. Add this to
+`~/.claude/settings.json`, so it applies in every repo:
+
+```json
+{ "permissions": { "allow": ["Edit(~/.factory/**)"] } }
+```
+
+`Edit(...)` rules also cover Write. This lets any session edit files under `~/.factory/`
+without asking, which is your call to make; the plugin never changes your permissions itself.
+
 ## Change it
 
 - **The loop:** `skills/factory/SKILL.md`. Its Knobs table holds `MAX_ROUNDS`, `MAX_CI_ROUNDS`,

@@ -140,8 +140,25 @@ Agent(subagent_type: "software-factory:<role>", description: "<role> <JOB>",
                URL=<pr>  SHA=<sha>  CI_DIR=<abs>
                N=<n>  STATUS=<ci.py json>           ← shepherd only
                MUTANTS=<n>  MUTATION_MIN=<pct>      ← review-tests only
-               ACCEPT=<ids>  REJECT=<ids>           ← librarian, MODE=apply only")
+               ACCEPT=<ids>  REJECT=<ids>           ← librarian, MODE=apply only
+               OUT=<abs>                            ← every agent: the one file it writes
+               \nEnd your reply with the complete text of OUT, between a line
+               `=== FILE ===` and a line `=== END ===`, even if saving it failed.")
 ```
+
+**When an agent's file doesn't land.** Most agents write into `FACTORY`, outside the checkout
+they work in. Claude Code asks before writing outside a session's folders, and an agent
+running in the background can't always show that prompt, so its Write can be refused while
+its work is done. So when an agent returns and `OUT` doesn't exist (or is empty):
+1. If its reply has the `=== FILE ===` … `=== END ===` block, write that text to `OUT`
+   yourself, exactly as it is, and append a last line `Saved-by: orchestrator (the agent
+   couldn't save it)`. A verdict is still read from line 1, so nothing else changes. This is
+   your session, where a prompt can wait for the user. Tell the user once per session, in one
+   line, that agents can't save into `~/.factory` here, and that adding `Edit(~/.factory/**)`
+   to `permissions.allow` in `~/.claude/settings.json` lets them.
+2. With no block, spawn the agent once more. Still nothing: the job goes to `needs-human`
+   with the reason `<role> could not save <OUT>`.
+Never write a file from a reply that has no block, and never make up or edit its contents.
 
 `MODE` is `job` for a feature, `unit` for the spec-writer on an ADR unit, `plan` for the
 spec-writer planning a run, and `adr` for the builder, reviewers, approver and shepherd inside
@@ -491,8 +508,9 @@ address the builder by that ID. When it finishes, `build.md` must exist and star
 4. Each time one finishes, read the first line of its file and update its chip in `BOARD`
    right away. The dashboard fills in as verdicts land.
 5. The round is done only when **every spawned reviewer's file exists in ROUND_DIR**. Never
-   resume the builder mid-round. If a reviewer finished without writing its file, spawn it
-   again once. If there is still no file, move the job to `needs-human`.
+   resume the builder mid-round. A reviewer that finished without its file is not a missing
+   review: save it from its reply (see **When an agent's file doesn't land**), and only
+   respawn it when the reply has no file block.
 
 A verdict is `PASS` only if the file's first line is exactly `VERDICT: PASS`. Anything else
 counts as `CHANGES`. The factory fails closed.
@@ -1142,7 +1160,8 @@ bringing the base branch in before it pushes.
 - Branches are named by the spec-writer per `PROFILE` and created by you on your floor.
   Nothing is ever named or pushed with a `factory/` prefix. The builder commits; it never
   pushes, and it never stages `factory/`. Only Merge and the end of a run push.
-- WAIT FOR ALL: a round is done only when every reviewer's file exists in the round folder.
+- WAIT FOR ALL: a round is done only when every reviewer's file exists in the round folder. A
+  reviewer whose Write was refused has still reviewed: save its file from its reply.
 - The builder is one named agent per job (`builder-<JOB>`), resumed with `SendMessage` and
   pointed at the round folder each time. In a run, every unit gets a fresh builder.
 - Heavy commands (installs, builds, typechecks, lints, test suites) run under
